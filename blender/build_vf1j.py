@@ -19,7 +19,7 @@ from mathutils import Vector, Euler, Matrix
 # ---------------------------------------------------------------------------
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 PROJECT_DIR = os.path.dirname(SCRIPT_DIR)
-TEX_DIR = os.path.join(SCRIPT_DIR, "textures")
+TEX_DIR = os.path.join(SCRIPT_DIR, "textures_f14")
 GODOT_ASSETS_DIR = os.path.join(PROJECT_DIR, "godot", "assets")
 RENDERS_DIR = os.path.join(PROJECT_DIR, "renders")
 os.makedirs(GODOT_ASSETS_DIR, exist_ok=True)
@@ -54,12 +54,15 @@ def make_pbr_material(
     rgba,
     metallic=0.35,
     roughness_base=0.45,
-    tex_prefix=None,
-    normal_strength=0.45,
-    uv_scale=2.2,
+    albedo_file=None,
+    rough_file=None,
+    normal_file=None,
+    normal_strength=0.65,
+    uv_scale=1.2,
     emission=None,
     emission_strength=0.0,
 ):
+    """Creates a clean glTF 2.0-compliant PBR material with direct Albedo/Roughness/Normal links."""
     mat = bpy.data.materials.new(name=name)
     mat.diffuse_color = rgba
     nt = mat.node_tree
@@ -75,107 +78,122 @@ def make_pbr_material(
         bsdf.inputs["Emission Color"].default_value = emission
         bsdf.inputs["Emission Strength"].default_value = emission_strength
 
-    if tex_prefix:
+    if albedo_file or rough_file or normal_file:
         tex_coord = nt.nodes.new("ShaderNodeTexCoord")
         mapping = nt.nodes.new("ShaderNodeMapping")
         mapping.inputs["Scale"].default_value = (uv_scale, uv_scale, uv_scale)
         nt.links.new(tex_coord.outputs["UV"], mapping.inputs["Vector"])
 
-        # Roughness map -> MapRange for controlled military matte/satin weathering
-        rough_img = _load_image(f"{tex_prefix}_Rough.jpg", "Non-Color")
-        if rough_img:
-            tex_r = nt.nodes.new("ShaderNodeTexImage")
-            tex_r.image = rough_img
-            nt.links.new(mapping.outputs["Vector"], tex_r.inputs["Vector"])
-            map_r = nt.nodes.new("ShaderNodeMapRange")
-            map_r.inputs["To Min"].default_value = max(0.08, roughness_base - 0.16)
-            map_r.inputs["To Max"].default_value = min(0.95, roughness_base + 0.22)
-            nt.links.new(tex_r.outputs["Color"], map_r.inputs["Value"])
-            nt.links.new(map_r.outputs["Result"], bsdf.inputs["Roughness"])
+        if albedo_file:
+            img_a = _load_image(albedo_file, "sRGB")
+            if img_a:
+                tex_a = nt.nodes.new("ShaderNodeTexImage")
+                tex_a.image = img_a
+                nt.links.new(mapping.outputs["Vector"], tex_a.inputs["Vector"])
+                nt.links.new(tex_a.outputs["Color"], bsdf.inputs["Base Color"])
 
-        # Normal map (OpenGL)
-        nor_img = _load_image(f"{tex_prefix}_nor_gl.jpg", "Non-Color")
-        if nor_img:
-            tex_n = nt.nodes.new("ShaderNodeTexImage")
-            tex_n.image = nor_img
-            nt.links.new(mapping.outputs["Vector"], tex_n.inputs["Vector"])
-            nor_node = nt.nodes.new("ShaderNodeNormalMap")
-            nor_node.inputs["Strength"].default_value = normal_strength
-            nt.links.new(tex_n.outputs["Color"], nor_node.inputs["Color"])
-            nt.links.new(nor_node.outputs["Normal"], bsdf.inputs["Normal"])
+        if rough_file:
+            img_r = _load_image(rough_file, "Non-Color")
+            if img_r:
+                tex_r = nt.nodes.new("ShaderNodeTexImage")
+                tex_r.image = img_r
+                nt.links.new(mapping.outputs["Vector"], tex_r.inputs["Vector"])
+                nt.links.new(tex_r.outputs["Color"], bsdf.inputs["Roughness"])
+
+        if normal_file:
+            img_n = _load_image(normal_file, "Non-Color")
+            if img_n:
+                tex_n = nt.nodes.new("ShaderNodeTexImage")
+                tex_n.image = img_n
+                nt.links.new(mapping.outputs["Vector"], tex_n.inputs["Vector"])
+                nor_node = nt.nodes.new("ShaderNodeNormalMap")
+                nor_node.inputs["Strength"].default_value = normal_strength
+                nt.links.new(tex_n.outputs["Color"], nor_node.inputs["Color"])
+                nt.links.new(nor_node.outputs["Normal"], bsdf.inputs["Normal"])
 
     return mat
 
 
 def create_materials():
     return {
-        # US Navy Light Gull Grey / Weathered Tactical White (removes plastic toy look!)
+        # US Navy Light Gull Grey riveted aircraft aluminum panels
         "white": make_pbr_material(
             "F14_GullGrey_Hull",
-            (0.66, 0.68, 0.71, 1.0),
-            metallic=0.28,
-            roughness_base=0.46,
-            tex_prefix="painted_metal",
-            normal_strength=0.42,
-            uv_scale=2.4,
+            (0.76, 0.78, 0.80, 1.0),
+            metallic=0.25,
+            roughness_base=0.44,
+            albedo_file="f14_hull_albedo.png",
+            rough_file="f14_hull_roughness.png",
+            normal_file="f14_hull_normal.png",
+            normal_strength=0.75,
+            uv_scale=1.1,
         ),
-        # Desaturated Military Squadron Red
+        # Desaturated Military Squadron Red riveted panels
         "red": make_pbr_material(
             "F14_Tactical_Red",
-            (0.50, 0.08, 0.09, 1.0),
-            metallic=0.24,
+            (0.58, 0.11, 0.12, 1.0),
+            metallic=0.22,
             roughness_base=0.44,
-            tex_prefix="painted_metal",
-            normal_strength=0.38,
-            uv_scale=2.4,
+            albedo_file="f14_red_albedo.png",
+            rough_file="f14_hull_roughness.png",
+            normal_file="f14_hull_normal.png",
+            normal_strength=0.65,
+            uv_scale=1.1,
         ),
-        # Anodized M61A1 Vulcan Gunmetal
+        # Anodized M61A1 Vulcan Brushed Gunmetal
         "dark": make_pbr_material(
             "F14_Gunmetal",
-            (0.11, 0.12, 0.14, 1.0),
+            (0.16, 0.17, 0.19, 1.0),
             metallic=0.78,
-            roughness_base=0.38,
-            tex_prefix="aircraft_metal",
+            roughness_base=0.36,
+            albedo_file="f14_gunmetal_albedo.png",
+            rough_file="f14_metal_roughness.png",
+            normal_file="f14_metal_normal.png",
             normal_strength=0.55,
-            uv_scale=3.0,
+            uv_scale=1.5,
         ),
         # Brushed Aircraft Titanium (joints, hydraulics, barrels)
         "grey": make_pbr_material(
             "F14_Brushed_Titanium",
-            (0.36, 0.39, 0.43, 1.0),
+            (0.44, 0.47, 0.51, 1.0),
             metallic=0.82,
             roughness_base=0.34,
-            tex_prefix="aircraft_metal",
-            normal_strength=0.50,
-            uv_scale=3.2,
+            albedo_file="f14_titanium_albedo.png",
+            rough_file="f14_metal_roughness.png",
+            normal_file="f14_metal_normal.png",
+            normal_strength=0.55,
+            uv_scale=1.5,
         ),
         # Heat-burned TF30 Afterburner Exhaust Steel
         "exhaust": make_pbr_material(
             "F14_Burned_Exhaust",
-            (0.15, 0.13, 0.12, 1.0),
-            metallic=0.86,
-            roughness_base=0.42,
-            tex_prefix="exhaust_metal",
-            normal_strength=0.65,
-            uv_scale=3.5,
+            (0.20, 0.17, 0.15, 1.0),
+            metallic=0.85,
+            roughness_base=0.38,
+            albedo_file="f14_exhaust_albedo.png",
+            rough_file="f14_metal_roughness.png",
+            normal_file="f14_metal_normal.png",
+            normal_strength=0.60,
+            uv_scale=1.6,
         ),
         # Muted Military Hazard Amber
         "yellow": make_pbr_material(
             "F14_Hazard_Amber",
-            (0.70, 0.50, 0.07, 1.0),
+            (0.78, 0.56, 0.10, 1.0),
             metallic=0.22,
             roughness_base=0.44,
-            tex_prefix="painted_metal",
-            normal_strength=0.35,
-            uv_scale=2.4,
+            albedo_file="f14_yellow_albedo.png",
+            rough_file="f14_hull_roughness.png",
+            normal_file="f14_hull_normal.png",
+            normal_strength=0.55,
+            uv_scale=1.1,
         ),
         # Fighter Canopy Smoked Metallic Glass
         "canopy": make_pbr_material(
             "F14_Canopy_Glass",
             (0.05, 0.09, 0.13, 1.0),
-            metallic=0.38,
-            roughness_base=0.06,
-            tex_prefix=None,
+            metallic=0.35,
+            roughness_base=0.05,
         ),
         # Military Optics Emerald Visor
         "visor": make_pbr_material(
