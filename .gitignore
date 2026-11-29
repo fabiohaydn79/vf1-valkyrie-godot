@@ -1,0 +1,5 @@
+godot/.godot/
+godot_out.txt
+godot_err.txt
+*.blend1
+__pycache__/
