@@ -204,6 +204,46 @@ def create_materials():
             emission=(0.12, 0.88, 0.42, 1.0),
             emission_strength=1.8,
         ),
+        # Gundam Glowing Golden-Yellow Eyes (exact reference!)
+        "eye_gold": make_pbr_material(
+            "Gundam_Gold_Eyes",
+            (0.96, 0.78, 0.12, 1.0),
+            metallic=0.20,
+            roughness_base=0.08,
+            emission=(1.0, 0.82, 0.14, 1.0),
+            emission_strength=2.2,
+        ),
+        # Gundam Glowing Red Forehead Camera (exact reference!)
+        "cam_red": make_pbr_material(
+            "Gundam_Red_Camera",
+            (0.88, 0.08, 0.08, 1.0),
+            metallic=0.20,
+            roughness_base=0.08,
+            emission=(1.0, 0.12, 0.10, 1.0),
+            emission_strength=1.8,
+        ),
+        # High-Grade Metallic Cobalt Blue Chest Armor (AeroModelBuild reference!)
+        "gundam_blue": make_pbr_material(
+            "Gundam_Cobalt_Blue",
+            (0.11, 0.24, 0.64, 1.0),
+            metallic=0.42,
+            roughness_base=0.34,
+            rough_file="f14_hull_roughness.png",
+            normal_file="f14_hull_normal.png",
+            normal_strength=0.45,
+            uv_scale=1.2,
+        ),
+        # Brushed Metallic Gold/Copper Inner Frame & Collar (AeroModelBuild reference!)
+        "gundam_gold": make_pbr_material(
+            "Gundam_Metallic_Gold",
+            (0.84, 0.56, 0.12, 1.0),
+            metallic=0.86,
+            roughness_base=0.26,
+            rough_file="f14_metal_roughness.png",
+            normal_file="f14_metal_normal.png",
+            normal_strength=0.40,
+            uv_scale=1.5,
+        ),
         # Afterburner Inner Flameholder Ring Glow
         "burner_glow": make_pbr_material(
             "F14_Afterburner_Core",
@@ -374,6 +414,45 @@ def add_cylinder(name, r1, r2, depth, segments, mat, parent=None, loc=(0, 0, 0),
     bm = bmesh.new()
     bmesh.ops.create_cone(bm, cap_ends=True, cap_tris=False, segments=segments, radius1=r1, radius2=r2, depth=depth)
     return _finalize_mesh(name, bm, mat, parent, loc, rot_deg, bevel_width=0.0, smooth=smooth)
+
+
+def add_lerx_wingglove(name, side, mat, parent, loc=(0, 0, 0)):
+    """
+    Creates the sleek, swept F-14 / VF-1 Leading-Edge Root Extension (LERX / wing-glove)
+    matching the user's dorsal fuselage reference photo (sharp forward vane -> wide smooth body -> tapered rear).
+    """
+    bm = bmesh.new()
+    s = side
+    # 4 cross-section stations along Y: rear (-0.48), mid-rear (-0.18), mid-front (+0.18), sharp forward vane (+0.46)
+    # Each station: (y, x_inner, x_outer, z_bot, z_top_inner, z_top_outer)
+    stations = [
+        (-0.48, s * 0.24, s * 0.42, -0.06, 0.09, 0.02),
+        (-0.14, s * 0.28, s * 0.56, -0.07, 0.11, 0.03),
+        (0.18,  s * 0.24, s * 0.54, -0.06, 0.09, 0.02),
+        (0.46,  s * 0.18, s * 0.34, -0.03, 0.03, -0.01),
+    ]
+    rings = []
+    for (y, xi, xo, zb, zti, zto) in stations:
+        pts = [
+            (xi, y, zb),
+            (xo, y, zb * 0.5),
+            (xo, y, zto),
+            ((xi + xo) * 0.5, y, (zti + zto) * 0.55),
+            (xi, y, zti),
+        ]
+        rings.append([bm.verts.new(p) for p in pts])
+
+    n = 5
+    for r in range(len(rings) - 1):
+        for i in range(n):
+            ni = (i + 1) % n
+            if s > 0:
+                bm.faces.new((rings[r][i], rings[r][ni], rings[r + 1][ni], rings[r + 1][i]))
+            else:
+                bm.faces.new((rings[r][ni], rings[r][i], rings[r + 1][i], rings[r + 1][ni]))
+    bm.faces.new(rings[0] if s < 0 else list(reversed(rings[0])))
+    bm.faces.new(rings[-1] if s > 0 else list(reversed(rings[-1])))
+    return _finalize_mesh(name, bm, mat, parent, loc, (0, 0, 0), bevel_width=0.0, smooth=True)
 
 
 def add_airfoil_wing(name, side, mat, parent=None, loc=(0, 0, 0)):
@@ -616,54 +695,143 @@ def build_f14_nozzle_foot(tag, mats, parent_ankle):
     return foot_pad
 
 
-def build_vulcan_gunpod(mats, parent_root):
+def add_vfin_blade(name, side, mat, parent, loc=(0, 0, 0)):
+    """Creates a razor-tapered, sweeping white Gundam V-Fin blade (matching reference photo!)."""
+    bm = bmesh.new()
+    s = side
+    # 3 cross-section stations from center root -> mid -> sharp needle tip
+    # Sweeping UP (+Z), OUT (s * +X), and slightly BACK (-Y)
+    pts = [
+        # Root (attached to red forehead gem)
+        [(0.0, 0.012, 0.024), (0.0, -0.014, 0.018), (0.0, -0.014, -0.022), (0.0, 0.012, -0.026)],
+        # Mid-blade (widest, crisp diamond bevel)
+        [(s * 0.14, -0.018, 0.115), (s * 0.14, -0.036, 0.108), (s * 0.14, -0.032, 0.072), (s * 0.14, -0.014, 0.076)],
+        # Razor needle tip
+        [(s * 0.285, -0.052, 0.235), (s * 0.285, -0.058, 0.232), (s * 0.285, -0.056, 0.224), (s * 0.285, -0.050, 0.226)],
+    ]
+    rings = [[bm.verts.new(p) for p in ring] for ring in pts]
+    for r in range(len(rings) - 1):
+        for i in range(4):
+            ni = (i + 1) % 4
+            if s > 0:
+                bm.faces.new((rings[r][i], rings[r][ni], rings[r + 1][ni], rings[r + 1][i]))
+            else:
+                bm.faces.new((rings[r][ni], rings[r][i], rings[r + 1][i], rings[r + 1][ni]))
+    bm.faces.new(rings[0] if s < 0 else list(reversed(rings[0])))
+    bm.faces.new(rings[-1] if s > 0 else list(reversed(rings[-1])))
+    return _finalize_mesh(name, bm, mat, parent, loc, (0, 0, 0), bevel_width=0.0, smooth=False)
+
+
+def build_gundam_head(mats, parent_chest):
     """
-    Builds a military M61A1 Vulcan-inspired GU-11 55mm rotary gunpod.
-    Origin (0, 0, 0) = center of pistol grip so lock_gunpod_to_hands() seats it inside HandGrip_R!
+    Sculpts the exact Gundam Head from the user's reference photo:
+    - Rounded white helmet dome with twin recessed metallic temple Vulcan cannons
+    - Tall white mohawk crest with glowing RED front forehead camera & dark gunmetal spine
+    - Bold faceted RED diamond forehead gem + sweeping razor-tapered WHITE V-Fin blades
+    - Angled white brow hood over recessed dark eye socket with GLOWING GOLDEN EYES & RED under-eye rim
+    - Sculpted pointed white faceplate with 2 dark mouth-vent slits + faceted RED chin guard
+    - Heavy sculpted white cheek armor with 5 vertical dark vent louvers + dark metallic hexagonal ear plates
     """
-    gun = create_empty("Gunpod_GU11_Pivot", parent=parent_root, loc=(0.0, -0.02, -0.44))
+    head = create_empty("Head_Pivot", parent=parent_chest, loc=(0.0, -0.20, -0.18))
 
-    # Ergonomic angled tactical pistol grip + trigger guard
-    add_box("Gunpod_Grip", (0.044, 0.072, 0.135), mats["dark"], parent=gun, loc=(0.0, 0.0, 0.0), rot_deg=(16, 0, 0), bevel=0.006)
-    add_box("Gunpod_TriggerGuard", (0.022, 0.070, 0.014), mats["grey"], parent=gun, loc=(0.0, 0.055, -0.02), bevel=0.003)
+    # Mechanical dark neck stalk + collar base
+    add_cylinder("Head_Neck", 0.058, 0.072, 0.12, 18, mats["dark"], parent=head, loc=(0.0, 0.0, 0.045))
+    add_box("Head_NeckCollar", (0.14, 0.12, 0.036), mats["dark"], parent=head, loc=(0.0, 0.0, 0.005), bevel=0.005)
 
-    # Heavy chamfered military receiver + top tactical mount rail + side ejection port
-    add_box("Gunpod_Receiver", (0.125, 0.86, 0.145), mats["dark"], parent=gun, loc=(0.0, 0.12, 0.115), bevel=0.012)
-    add_box("Gunpod_TopRail", (0.056, 0.72, 0.026), mats["grey"], parent=gun, loc=(0.0, 0.14, 0.195), bevel=0.004)
-    add_box("Gunpod_EjectionPort", (0.132, 0.16, 0.052), mats["exhaust"], parent=gun, loc=(0.0, 0.22, 0.13), bevel=0.004)
+    # 1. Rounded sculpted white helmet dome (smooth curves like the reference!)
+    add_loft(
+        "Head_Dome",
+        rings=[
+            (-0.145, 0.095, 0.088, 0.215, 2.2),
+            (-0.060, 0.132, 0.122, 0.222, 2.2),
+            (0.035, 0.126, 0.115, 0.220, 2.2),
+            (0.115, 0.092, 0.082, 0.215, 2.2),
+        ],
+        mat=mats["white"],
+        parent=head,
+        segments=24,
+        smooth=True,
+    )
 
-    # Cylindrical rotary drum magazine (under receiver, ahead of grip)
-    add_cylinder("Gunpod_AmmoDrum", 0.072, 0.072, 0.18, 22, mats["grey"], parent=gun, loc=(0.0, 0.28, 0.02), rot_deg=(0, 90, 0))
-    add_cylinder("Gunpod_AmmoDrumCap", 0.054, 0.054, 0.192, 18, mats["dark"], parent=gun, loc=(0.0, 0.28, 0.02), rot_deg=(0, 90, 0))
+    # 2. Tall dorsal mohawk camera crest: white side frame + dark gunmetal rear spine + GLOWING RED front camera!
+    add_box("Head_CrestWhite", (0.068, 0.15, 0.078), mats["white"], parent=head, loc=(0.0, 0.055, 0.322), bevel=0.006)
+    add_box("Head_CrestSpine", (0.062, 0.18, 0.070), mats["dark"], parent=head, loc=(0.0, -0.055, 0.318), bevel=0.005)
+    add_box("Head_CrestCamRed", (0.042, 0.036, 0.052), mats["cam_red"], parent=head, loc=(0.0, 0.122, 0.322), bevel=0.003)
 
-    # Ribbed foregrip (where Hand_L cradles in Battroid)
-    add_box("Gunpod_Foregrip", (0.068, 0.26, 0.056), mats["grey"], parent=gun, loc=(0.0, 0.48, 0.025), bevel=0.008)
+    # 3. Bold faceted RED diamond V-Fin centerpiece + sweeping razor-tapered WHITE V-Fin blades!
+    add_box("Head_VFinGem", (0.054, 0.052, 0.086), mats["red"], parent=head, loc=(0.0, 0.138, 0.262), rot_deg=(-14, 0, 0), bevel=0.009)
+    for side, tag in [(-1, "L"), (1, "R")]:
+        add_vfin_blade(f"Head_VFinBlade_{tag}", side, mats["white"], parent=head, loc=(side * 0.018, 0.142, 0.264))
 
-    # Slotted heat-shield barrel shroud
-    add_cylinder("Gunpod_Shroud", 0.052, 0.048, 0.34, 20, mats["dark"], parent=gun, loc=(0.0, 0.72, 0.115), rot_deg=(-90, 0, 0))
-    # 3 distinct titanium/gunmetal M61A1 rotary barrels
-    for angle_deg in (90, 210, 330):
-        rad = math.radians(angle_deg)
-        bx = math.cos(rad) * 0.024
-        bz = math.sin(rad) * 0.024
-        add_cylinder(
-            f"Gunpod_Barrel_{angle_deg}",
-            0.013,
-            0.012,
-            0.54,
-            14,
-            mats["grey"],
-            parent=gun,
-            loc=(bx, 0.92, 0.115 + bz),
-            rot_deg=(-90, 0, 0),
-        )
-    # Mid-barrel clamp & heavy slotted muzzle brake
-    add_cylinder("Gunpod_BarrelClamp", 0.044, 0.044, 0.036, 18, mats["dark"], parent=gun, loc=(0.0, 0.96, 0.115), rot_deg=(-90, 0, 0))
-    add_cylinder("Gunpod_MuzzleBrake", 0.048, 0.045, 0.075, 20, mats["exhaust"], parent=gun, loc=(0.0, 1.17, 0.115), rot_deg=(-90, 0, 0))
+    # 4. Twin recessed metallic temple Head Vulcan cannons (exact reference detail!)
+    for side, tag in [(-1, "L"), (1, "R")]:
+        add_cylinder(f"Head_VulcanBezel_{tag}", 0.026, 0.022, 0.028, 16, mats["grey"], parent=head, loc=(side * 0.088, 0.082, 0.272), rot_deg=(78, 0, side * -28))
+        add_cylinder(f"Head_VulcanBarrel_{tag}", 0.013, 0.013, 0.032, 12, mats["dark"], parent=head, loc=(side * 0.092, 0.088, 0.274), rot_deg=(78, 0, side * -28))
 
-    # Folding armored stock
-    add_box("Gunpod_StockUpper", (0.082, 0.30, 0.042), mats["grey"], parent=gun, loc=(0.0, -0.44, 0.155), bevel=0.006)
-    add_box("Gunpod_StockButt", (0.088, 0.045, 0.13), mats["dark"], parent=gun, loc=(0.0, -0.58, 0.11), bevel=0.006)
+    # 5. Sharp angled white brow visor hood + recessed dark eye socket + GLOWING GOLDEN EYES + RED under-eye rim!
+    for side, tag in [(-1, "L"), (1, "R")]:
+        add_box(f"Head_BrowHood_{tag}", (0.088, 0.068, 0.032), mats["white"], parent=head, loc=(side * 0.044, 0.120, 0.228), rot_deg=(-12, side * 14, side * -12), bevel=0.004)
+    add_box("Head_EyeSocket", (0.152, 0.048, 0.056), mats["dark"], parent=head, loc=(0.0, 0.105, 0.196), bevel=0.003)
+    for side, tag in [(-1, "L"), (1, "R")]:
+        add_box(f"Head_EyeGold_{tag}", (0.052, 0.024, 0.022), mats["eye_gold"], parent=head, loc=(side * 0.042, 0.128, 0.198), rot_deg=(0, side * -12, side * 12), bevel=0.002)
+        add_box(f"Head_EyeRimRed_{tag}", (0.058, 0.022, 0.014), mats["red"], parent=head, loc=(side * 0.044, 0.126, 0.181), rot_deg=(0, side * -12, side * 12), bevel=0.002)
+
+    # 6. Sculpted pointed white Faceplate + 2 crisp horizontal dark mouth-vent slits + bold faceted RED chin block!
+    add_box("Head_Faceplate", (0.098, 0.072, 0.082), mats["white"], parent=head, loc=(0.0, 0.118, 0.140), rot_deg=(12, 0, 0), bevel=0.008)
+    for vz in (0.130, 0.148):
+        add_box(f"Head_MouthSlit_{vz:.3f}", (0.056, 0.012, 0.007), mats["dark"], parent=head, loc=(0.0, 0.152, vz), rot_deg=(12, 0, 0), bevel=0.001)
+    add_box("Head_ChinRed", (0.044, 0.056, 0.058), mats["red"], parent=head, loc=(0.0, 0.126, 0.092), rot_deg=(18, 0, 0), bevel=0.007)
+
+    # 7. Heavy sculpted white Cheek Armor + 5 vertical dark side vent louvers + dark metallic hexagonal ear plates!
+    for side, tag in [(-1, "L"), (1, "R")]:
+        # Front cheek guard flanking the faceplate
+        add_box(f"Head_CheekFront_{tag}", (0.048, 0.11, 0.105), mats["white"], parent=head, loc=(side * 0.094, 0.076, 0.146), rot_deg=(6, side * 12, side * -18), bevel=0.007)
+        # Wide rounded-chamfer rear ear/cheek housing
+        add_box(f"Head_CheekRear_{tag}", (0.068, 0.145, 0.135), mats["white"], parent=head, loc=(side * 0.120, -0.032, 0.162), rot_deg=(0, side * 6, 0), bevel=0.014)
+        # Recessed vertical dark louver slot + 5 crisp horizontal grey intake slats (exact reference!)
+        add_box(f"Head_CheekVentSlot_{tag}", (0.032, 0.036, 0.105), mats["dark"], parent=head, loc=(side * 0.128, 0.036, 0.156), bevel=0.003)
+        for li in range(5):
+            add_box(f"Head_CheekLouver_{tag}_{li}", (0.036, 0.028, 0.008), mats["grey"], parent=head, loc=(side * 0.131, 0.038, 0.114 + li * 0.021), bevel=0.001)
+        # Dark gunmetal/bronze hexagonal side ear-plate
+        add_box(f"Head_EarPlate_{tag}", (0.022, 0.095, 0.098), mats["exhaust"], parent=head, loc=(side * 0.152, -0.045, 0.165), bevel=0.008)
+
+    return head
+
+
+def build_zeta_beam_rifle(mats, parent_root):
+    """
+    Builds the iconic MSZ-006A1 Zeta Plus A1 Long Beam Rifle.
+    Origin (0, 0, 0) = center of tactical pistol grip so lock_gunpod_to_hands() locks it into HandGrip_R!
+    """
+    gun = create_empty("Gunpod_GU11_Pivot", parent=parent_root, loc=(0.0, -0.02, -0.46))
+
+    # Ergonomic angled pistol grip + trigger guard
+    add_box("Rifle_Grip", (0.044, 0.072, 0.135), mats["dark"], parent=gun, loc=(0.0, 0.0, 0.0), rot_deg=(16, 0, 0), bevel=0.005)
+    add_box("Rifle_TriggerGuard", (0.022, 0.075, 0.014), mats["grey"], parent=gun, loc=(0.0, 0.055, -0.02), bevel=0.003)
+
+    # Main angular Zeta Beam Rifle receiver (gunmetal core + white/gull-grey side cowlings)
+    add_box("Rifle_Core", (0.095, 0.96, 0.135), mats["dark"], parent=gun, loc=(0.0, 0.18, 0.12), bevel=0.009)
+    for side, tag in [(-1, "L"), (1, "R")]:
+        add_box(f"Rifle_Shroud_{tag}", (0.026, 0.72, 0.115), mats["white"], parent=gun, loc=(side * 0.054, 0.24, 0.125), bevel=0.006)
+        add_box(f"Rifle_Accent_{tag}", (0.028, 0.18, 0.032), mats["red"], parent=gun, loc=(side * 0.056, 0.12, 0.165), bevel=0.003)
+
+    # Top optical targeting scope housing + glowing emerald sensor lens
+    add_box("Rifle_Scope", (0.052, 0.24, 0.056), mats["grey"], parent=gun, loc=(0.0, 0.16, 0.215), bevel=0.006)
+    add_box("Rifle_ScopeLens", (0.038, 0.022, 0.036), mats["visor"], parent=gun, loc=(0.0, 0.282, 0.218), bevel=0.002)
+
+    # Under-barrel E-Pac rectangular energy magazine + ribbed foregrip (for Hand_L in Battroid!)
+    add_box("Rifle_EPac", (0.068, 0.22, 0.095), mats["grey"], parent=gun, loc=(0.0, 0.26, 0.015), rot_deg=(10, 0, 0), bevel=0.007)
+    add_box("Rifle_Foregrip", (0.066, 0.28, 0.052), mats["dark"], parent=gun, loc=(0.0, 0.52, 0.032), bevel=0.006)
+
+    # Long flat-sided Zeta accelerator barrel + cooling fin rail + slotted beam emitter muzzle
+    add_box("Rifle_BarrelUpper", (0.048, 0.62, 0.062), mats["grey"], parent=gun, loc=(0.0, 0.92, 0.135), bevel=0.006)
+    add_box("Rifle_BarrelCore", (0.034, 0.66, 0.044), mats["dark"], parent=gun, loc=(0.0, 0.94, 0.098), bevel=0.004)
+    add_box("Rifle_MuzzleBrake", (0.058, 0.11, 0.088), mats["exhaust"], parent=gun, loc=(0.0, 1.28, 0.122), bevel=0.005)
+    add_box("Rifle_EmitterCore", (0.026, 0.03, 0.042), mats["visor"], parent=gun, loc=(0.0, 1.33, 0.122), bevel=0.002)
+
+    # Sleek Zeta rear stock & counter-weight
+    add_box("Rifle_Stock", (0.072, 0.34, 0.092), mats["white"], parent=gun, loc=(0.0, -0.44, 0.125), bevel=0.008)
+    add_box("Rifle_StockButt", (0.078, 0.042, 0.115), mats["dark"], parent=gun, loc=(0.0, -0.60, 0.12), bevel=0.005)
 
     return gun
 
@@ -686,47 +854,110 @@ def build_vf1j():
     root = create_empty("VF1_Root")
     pivots["root"] = root
 
-    # 2. Heroic Sculpted F-14 / Battroid Power-Chest Core (broad V-tapered pecs, NOT a flat slab!)
+    # 2. High-Grade Gundam V-Tapered Power Chest (AeroModelBuild reference: Gold Collar, Red Pylons, Cobalt Layered Pecs, Gold Vents, Hydraulic Waist!)
     chest = create_empty("Chest_Core", parent=root)
     pivots["chest"] = chest
 
-    # Sculpted contoured fuselage/chest core: DEEP front-to-back (rz=0.25 -> ~0.50m thick!) so side profile looks muscular & solid!
+    # Sleek, low-profile WHITE VF-1 / F-14 dorsal fuselage core (flows seamlessly from canopy to wings!)
     add_loft(
         "Chest_Main",
         rings=[
-            (-0.46, 0.40, 0.21, 0.00, 4.6),
-            (-0.32, 0.44, 0.26, 0.02, 4.8),
-            (-0.08, 0.42, 0.27, 0.03, 4.8),
-            (0.18, 0.36, 0.23, 0.01, 4.4),
-            (0.42, 0.30, 0.19, -0.01, 4.0),
+            (-0.46, 0.34, 0.105, 0.00, 3.6),
+            (-0.26, 0.36, 0.125, 0.005, 3.6),
+            (0.02, 0.34, 0.130, 0.01, 3.4),
+            (0.24, 0.28, 0.126, 0.005, 3.0),
+            (0.38, 0.25, 0.122, 0.00, 2.8),
         ],
         mat=mats["white"],
         parent=chest,
         segments=24,
+        smooth=True,
+    )
+    # Iconic VF-1 Rounded Dorsal Turtledeck Spine (flows smoothly back from canopy and tapers to a teardrop point!)
+    add_loft(
+        "Fighter_Turtledeck",
+        rings=[
+            (-0.34, 0.045, 0.020, 0.125, 2.0),
+            (-0.10, 0.110, 0.055, 0.140, 2.2),
+            (0.14, 0.132, 0.072, 0.146, 2.2),
+            (0.36, 0.126, 0.068, 0.142, 2.2),
+        ],
+        mat=mats["white"],
+        parent=chest,
+        segments=20,
+        smooth=True,
+    )
+    # Transverse RED dorsal band behind canopy + tiny central VHF blade antenna (exact reference!)
+    add_loft(
+        "Fighter_RedCollarBand",
+        rings=[
+            (0.10, 0.138, 0.076, 0.146, 2.2),
+            (0.22, 0.138, 0.076, 0.146, 2.2),
+        ],
+        mat=mats["red"],
+        parent=chest,
+        segments=20,
+        smooth=True,
+    )
+    add_box("Fighter_DorsalAntenna", (0.014, 0.045, 0.045), mats["white"], parent=chest, loc=(0.0, -0.02, 0.205), rot_deg=(-22, 0, 0), bevel=0.003)
+
+    # Swept Aerodynamic F-14 / VF-1 LERX Wing-Gloves + Diagonal Dark Intakes + Swept Red Stripes + Teardrop Blisters!
+    for side, tag in [(-1, "L"), (1, "R")]:
+        add_lerx_wingglove(f"Fighter_LERX_{tag}", side, mats["white"], parent=chest)
+        # Recessed dark diagonal auxiliary intake on front LERX leading edge
+        add_box(f"Fighter_LERXIntake_{tag}", (0.085, 0.16, 0.032), mats["dark"], parent=chest, loc=(side * 0.36, 0.25, 0.068), rot_deg=(-8, side * 12, side * -18), bevel=0.004)
+        # Swept RED LERX stripe connecting from the collar band outward/backward
+        add_box(f"Fighter_LERXStripe_{tag}", (0.24, 0.075, 0.022), mats["red"], parent=chest, loc=(side * 0.30, 0.12, 0.105), rot_deg=(0, side * 10, side * 18), bevel=0.003)
+        add_box(f"Fighter_LERXStripeRear_{tag}", (0.065, 0.26, 0.022), mats["red"], parent=chest, loc=(side * 0.40, -0.01, 0.082), rot_deg=(0, side * 12, side * -12), bevel=0.003)
+        # Flush circular attitude-control vernier ports (side of turtledeck + outer LERX flank!)
+        add_cylinder(f"Fighter_VernierFwd_{tag}", 0.026, 0.026, 0.016, 16, mats["dark"], parent=chest, loc=(side * 0.155, 0.29, 0.125), rot_deg=(0, 90, 0))
+        add_cylinder(f"Fighter_VernierSide_{tag}", 0.024, 0.024, 0.016, 16, mats["dark"], parent=chest, loc=(side * 0.51, -0.08, 0.015), rot_deg=(0, 90, 0))
+        # Sleek teardrop dorsal cooling blister behind the LERX
+        add_loft(
+            f"Fighter_DorsalBlister_{tag}",
+            rings=[(-0.42, 0.020, 0.012, 0.0, 2.0), (-0.28, 0.042, 0.024, 0.0, 2.0), (-0.16, 0.016, 0.010, 0.0, 2.0)],
+            mat=mats["grey"],
+            parent=chest,
+            loc=(side * 0.29, 0.0, 0.102),
+            segments=14,
+            smooth=True,
+        )
+
+    # Dedicated Retractable Battroid Chest/Waist/Saber Armor Pivot:
+    # Retracts completely inside Chest_Main during Fighter & GERWALK (100% sleek white jet fuselage!),
+    # and deploys outward into full heroic deep Cobalt-Blue + Gold Gundam chest in Battroid!
+    chest_armor = create_empty("BattroidChestArmor_Pivot", parent=chest)
+    pivots["chest_armor"] = chest_armor
+
+    # Clean, solid WHITE Battroid Torso Volume (flush, zero blocky protrusions!)
+    add_loft(
+        "Chest_BattroidBody",
+        rings=[
+            (-0.46, 0.38, 0.19, 0.00, 4.6),
+            (-0.30, 0.42, 0.22, 0.01, 4.8),
+            (-0.06, 0.40, 0.22, 0.01, 4.8),
+            (0.18, 0.31, 0.19, 0.00, 4.4),
+            (0.42, 0.22, 0.16, -0.01, 4.0),
+        ],
+        mat=mats["white"],
+        parent=chest_armor,
+        segments=24,
         smooth=False,
     )
-    # Sculpted Left & Right Heroic Pectoral Armor Blocks (protruding +Z -> strong Battroid chest!)
-    for side, tag in [(-1, "L"), (1, "R")]:
-        add_box(f"Chest_PecMain_{tag}", (0.24, 0.42, 0.10), mats["white"], parent=chest, loc=(side * 0.24, -0.14, 0.265), rot_deg=(8, side * -12, 0), bevel=0.014)
-        add_box(f"Chest_PecUpper_{tag}", (0.22, 0.16, 0.075), mats["red"], parent=chest, loc=(side * 0.23, -0.34, 0.275), rot_deg=(-14, side * -10, side * 12), bevel=0.010)
-        add_box(f"Chest_PecTrim_{tag}", (0.20, 0.055, 0.045), mats["yellow"], parent=chest, loc=(side * 0.22, -0.24, 0.308), rot_deg=(6, side * -10, side * 12), bevel=0.005)
-        # Recessed pectoral air-intake vents (classic Gundam/mecha chest ducts!)
-        add_box(f"Chest_PecVentBox_{tag}", (0.14, 0.12, 0.048), mats["dark"], parent=chest, loc=(side * 0.25, -0.08, 0.308), rot_deg=(10, side * -12, 0), bevel=0.005)
-        for vi in range(3):
-            add_box(f"Chest_PecSlat_{tag}_{vi}", (0.12, 0.016, 0.016), mats["yellow"], parent=chest, loc=(side * 0.25, -0.12 + vi * 0.036, 0.328), rot_deg=(24, side * -12, 0), bevel=0.002)
-        # Heavy lateral flank armor ribs
-        add_box(f"Chest_GloveFairing_{tag}", (0.135, 0.64, 0.24), mats["white"], parent=chest, loc=(side * 0.42, -0.08, 0.0), bevel=0.014)
-        add_box(f"Chest_GloveLip_{tag}", (0.048, 0.28, 0.030), mats["grey"], parent=chest, loc=(side * 0.47, 0.14, 0.04), rot_deg=(0, 0, side * 14), bevel=0.004)
-        add_box(f"Chest_SideStripe_{tag}", (0.034, 0.54, 0.042), mats["red"], parent=chest, loc=(side * 0.478, -0.08, 0.05), bevel=0.004)
-        add_box(f"Chest_SideVent_{tag}", (0.040, 0.16, 0.055), mats["dark"], parent=chest, loc=(side * 0.474, -0.22, -0.03), bevel=0.003)
 
-    # Central collarbone armor deck & recessed sternum bay (cradles the folded canopy on the Battroid chest!)
-    add_box("Chest_CollarDeck", (0.48, 0.16, 0.065), mats["grey"], parent=chest, loc=(0.0, -0.38, 0.235), bevel=0.008)
-    add_box("Chest_SternumFrame", (0.20, 0.44, 0.045), mats["dark"], parent=chest, loc=(0.0, -0.06, 0.255), bevel=0.006)
-    # Thick solid armored abdomen/waist core (eliminates the torso-to-leg air gap!)
-    add_box("Chest_WaistCore", (0.38, 0.38, 0.34), mats["dark"], parent=chest, loc=(0.0, 0.44, -0.02), bevel=0.016)
-    add_box("Chest_AbArmor", (0.30, 0.22, 0.085), mats["red"], parent=chest, loc=(0.0, 0.34, 0.175), bevel=0.010)
-    add_box("Chest_BackSpine", (0.36, 0.56, 0.10), mats["grey"], parent=chest, loc=(0.0, -0.04, -0.22), bevel=0.012)
+    # Flush collar deck + subtle recessed dark chest intake grilles (clean, non-protruding!)
+    add_box("Chest_CollarDeck", (0.48, 0.14, 0.036), mats["grey"], parent=chest_armor, loc=(0.0, -0.36, 0.205), bevel=0.006)
+    add_box("Chest_NeckBayDark", (0.20, 0.14, 0.04), mats["dark"], parent=chest_armor, loc=(0.0, -0.36, 0.215), bevel=0.005)
+    for side, tag in [(-1, "L"), (1, "R")]:
+        add_box(f"Chest_FlushVent_{tag}", (0.16, 0.09, 0.022), mats["dark"], parent=chest_armor, loc=(side * 0.24, -0.14, 0.222), bevel=0.004)
+
+    # Clean WHITE Armored Central Waist + Exposed Hydraulic Waist Pistons (retract cleanly in Fighter!)
+    add_box("Chest_WaistCore", (0.24, 0.38, 0.26), mats["white"], parent=chest_armor, loc=(0.0, 0.44, 0.01), bevel=0.012)
+    add_box("Chest_WaistFrame", (0.28, 0.34, 0.20), mats["dark"], parent=chest_armor, loc=(0.0, 0.44, -0.04), bevel=0.010)
+    for side, tag in [(-1, "L"), (1, "R")]:
+        add_cylinder(f"Waist_PistonRod_{tag}", 0.022, 0.022, 0.34, 14, mats["grey"], parent=chest_armor, loc=(side * 0.17, 0.42, 0.04), rot_deg=(90, 0, 0))
+        add_cylinder(f"Waist_PistonCyl_{tag}", 0.034, 0.034, 0.15, 16, mats["dark"], parent=chest_armor, loc=(side * 0.17, 0.48, 0.04), rot_deg=(90, 0, 0))
+    add_box("Chest_BackSpine", (0.36, 0.56, 0.09), mats["grey"], parent=chest_armor, loc=(0.0, -0.04, -0.20), bevel=0.010)
 
     # 3. Sharp Chined F-14 Tomcat Nosecone & Fighter Cockpit (child of Chest_Core)
     nose = create_empty("Nose_Pivot", parent=chest, loc=(0.0, 0.36, -0.01))
@@ -807,51 +1038,8 @@ def build_vf1j():
     for side, tag in [(-1, "L"), (1, "R")]:
         add_box(f"Cockpit_Sill_{tag}", (0.022, 0.62, 0.022), mats["dark"], parent=nose, loc=(side * 0.124, 0.34, 0.122), rot_deg=(-4, 0, side * 6), bevel=0.003)
 
-    # 4. Iconic Gundam-Style Sculpted Battroid Head (V-Fin, Dual Glowing Eyes, Faceted Cheek Guards, Chin Vent + VF-1J Head Lasers!)
-    head = create_empty("Head_Pivot", parent=chest, loc=(0.0, -0.20, -0.18))
-    pivots["head"] = head
-
-    # Armored neck hydraulic cylinder
-    add_cylinder("Head_Neck", 0.066, 0.080, 0.12, 18, mats["dark"], parent=head, loc=(0.0, 0.0, 0.045))
-    # Main sculpted Gundam helmet crown (tapered angular dome)
-    add_loft(
-        "Head_Helmet",
-        rings=[
-            (-0.15, 0.115, 0.105, 0.195, 3.8),
-            (-0.04, 0.132, 0.118, 0.205, 3.8),
-            (0.06, 0.122, 0.110, 0.200, 3.8),
-            (0.13, 0.095, 0.085, 0.195, 3.6),
-        ],
-        mat=mats["white"],
-        parent=head,
-        segments=20,
-        smooth=False,
-    )
-    # Gundam mohawk crest sensor (top camera housing + green optical lens)
-    add_box("Head_Crest", (0.056, 0.24, 0.056), mats["white"], parent=head, loc=(0.0, 0.00, 0.320), bevel=0.006)
-    add_box("Head_CrestCamera", (0.042, 0.04, 0.034), mats["visor"], parent=head, loc=(0.0, 0.112, 0.324), bevel=0.003)
-    # Signature Gundam V-Fin Antennae (swept golden/amber V-crest + red centerpiece gem!)
-    add_box("Head_VFin_Center", (0.046, 0.032, 0.046), mats["red"], parent=head, loc=(0.0, 0.138, 0.270), rot_deg=(-12, 0, 0), bevel=0.004)
-    for side, tag in [(-1, "L"), (1, "R")]:
-        add_box(f"Head_VFin_{tag}", (0.20, 0.016, 0.026), mats["yellow"], parent=head, loc=(side * 0.105, 0.132, 0.305), rot_deg=(-10, side * -26, side * -18), bevel=0.003)
-    # Recessed dark eye cavity + dual sharp glowing Gundam eyes
-    add_box("Head_EyeSocket", (0.165, 0.042, 0.058), mats["dark"], parent=head, loc=(0.0, 0.112, 0.198), bevel=0.004)
-    for side, tag in [(-1, "L"), (1, "R")]:
-        add_box(f"Head_Eye_{tag}", (0.056, 0.022, 0.024), mats["visor"], parent=head, loc=(side * 0.044, 0.132, 0.198), rot_deg=(0, side * -12, side * 10), bevel=0.002)
-    # Sharp angled Gundam cheek guards framing the faceplate
-    for side, tag in [(-1, "L"), (1, "R")]:
-        add_box(f"Head_Cheek_{tag}", (0.044, 0.15, 0.115), mats["white"], parent=head, loc=(side * 0.112, 0.055, 0.160), rot_deg=(0, side * 12, side * -14), bevel=0.006)
-        add_box(f"Head_CheekVent_{tag}", (0.022, 0.06, 0.032), mats["dark"], parent=head, loc=(side * 0.128, 0.055, 0.145), bevel=0.002)
-    # Classic Gundam sculpted faceplate with dual horizontal vents + red chin block
-    add_box("Head_Faceplate", (0.105, 0.068, 0.074), mats["white"], parent=head, loc=(0.0, 0.118, 0.142), rot_deg=(12, 0, 0), bevel=0.006)
-    for vz in (0.132, 0.150):
-        add_box(f"Head_FaceSlit_{vz:.3f}", (0.064, 0.012, 0.008), mats["dark"], parent=head, loc=(0.0, 0.152, vz), bevel=0.001)
-    add_box("Head_ChinBlock", (0.044, 0.044, 0.038), mats["red"], parent=head, loc=(0.0, 0.128, 0.098), rot_deg=(14, 0, 0), bevel=0.004)
-    # Twin VF-1J side head laser cannons (tip parented cleanly to barrel -> zero floating!)
-    for side, tag in [(-1, "L"), (1, "R")]:
-        add_cylinder(f"Head_LaserTurret_{tag}", 0.046, 0.042, 0.046, 18, mats["dark"], parent=head, loc=(side * 0.142, -0.02, 0.205), rot_deg=(0, 90, 0))
-        barrel = add_cylinder(f"Head_LaserBarrel_{tag}", 0.014, 0.010, 0.30, 14, mats["grey"], parent=head, loc=(side * 0.154, -0.065, 0.345), rot_deg=(-18, 0, 0))
-        add_cylinder(f"Head_LaserTip_{tag}", 0.013, 0.013, 0.032, 14, mats["exhaust"], parent=barrel, loc=(0.0, 0.0, 0.155))
+    # 4. Sculpted Gundam Head (matching exact reference photo!)
+    pivots["head"] = build_gundam_head(mats, chest)
 
     # 5. Backpack / Variable-Sweep F-14 Wings + AIM-54 Missiles + Twin Tails
     backpack = create_empty("Backpack_Pivot", parent=chest, loc=(0.0, -0.42, 0.13))
@@ -873,7 +1061,17 @@ def build_vf1j():
     for side, tag in [(-1, "L"), (1, "R")]:
         add_cylinder(f"Backpack_Thruster_{tag}", 0.064, 0.044, 0.14, 18, mats["exhaust"], parent=backpack, loc=(side * 0.16, -0.74, -0.01), rot_deg=(90, 0, 0))
 
-    # Variable-sweep F-14 Airfoil Wings + Navigation Lights + AIM-54 Phoenix Missiles
+    # Twin angled WHITE Beam Saber Hilts rising behind the shoulders (retract with chest_armor in Fighter!)
+    for side, tag in [(-1, "L"), (1, "R")]:
+        add_cylinder(f"Backpack_SaberHilt_{tag}", 0.026, 0.022, 0.34, 14, mats["white"], parent=chest_armor, loc=(side * 0.28, -0.56, -0.14), rot_deg=(-82, side * 14, 0))
+        add_cylinder(f"Backpack_SaberCap_{tag}", 0.028, 0.028, 0.04, 14, mats["grey"], parent=chest_armor, loc=(side * 0.32, -0.71, -0.16), rot_deg=(-82, side * 14, 0))
+
+    # Central Zeta Plus Wave Rider Tail Binder (dorsal stabilizer fin with Karaba red tip!)
+    add_box("Zeta_TailBinder_Base", (0.075, 0.72, 0.16), mats["white"], parent=backpack, loc=(0.0, -0.44, 0.14), rot_deg=(10, 0, 0), bevel=0.008)
+    add_box("Zeta_TailBinder_RedTip", (0.068, 0.24, 0.11), mats["red"], parent=backpack, loc=(0.0, -0.78, 0.20), rot_deg=(12, 0, 0), bevel=0.006)
+    add_box("Zeta_TailBinder_Vernier", (0.082, 0.10, 0.08), mats["dark"], parent=backpack, loc=(0.0, -0.78, 0.10), bevel=0.004)
+
+    # Variable-sweep F-14 / Wave Rider Airfoil Wings + Navigation Lights
     for side, tag in [(-1, "L"), (1, "R")]:
         w_piv = create_empty(f"Wing_{tag}_Pivot", parent=backpack, loc=(side * 0.30, -0.22, 0.02))
         pivots[f"wing_{tag.lower()}"] = w_piv
@@ -898,37 +1096,44 @@ def build_vf1j():
         sh = create_empty(f"Shoulder_{tag}_Pivot", parent=chest, loc=(side * 0.42, -0.30, -0.04))
         pivots[f"shoulder_{tag.lower()}"] = sh
 
-        # Angular chamfered military shoulder pauldron
-        add_box(f"ShoulderArmor_{tag}", (0.23, 0.25, 0.24), mats["white"], parent=sh, loc=(side * 0.06, 0.0, 0.0), bevel=0.014)
-        add_box(f"ShoulderVent_{tag}", (0.24, 0.06, 0.095), mats["dark"], parent=sh, loc=(side * 0.06, -0.075, 0.04), bevel=0.004)
-        add_box(f"ShoulderTrim_{tag}", (0.14, 0.26, 0.026), mats["grey"], parent=sh, loc=(side * 0.06, 0.0, 0.118), bevel=0.004)
+        # Split-Armor Layered Gundam Shoulder Pauldrons with Recessed Metallic GOLD Inner Channel (exact AeroModelBuild reference!)
+        add_box(f"ShoulderInnerFrame_{tag}", (0.20, 0.20, 0.20), mats["dark"], parent=sh, loc=(side * 0.06, -0.04, 0.0), bevel=0.010)
+        add_box(f"ShoulderGoldChannel_{tag}", (0.28, 0.14, 0.22), mats["gundam_gold"], parent=sh, loc=(side * 0.14, 0.00, 0.02), rot_deg=(0, side * -12, 0), bevel=0.008)
+        # Upper angled WHITE shoulder wing-plate
+        add_box(f"ShoulderUpperPlate_{tag}", (0.30, 0.12, 0.25), mats["white"], parent=sh, loc=(side * 0.16, -0.11, 0.03), rot_deg=(-12, side * -16, side * 8), bevel=0.012)
+        # Lower angled WHITE shoulder skirt-plate
+        add_box(f"ShoulderLowerPlate_{tag}", (0.26, 0.11, 0.24), mats["white"], parent=sh, loc=(side * 0.14, 0.10, 0.03), rot_deg=(14, side * -14, side * -6), bevel=0.010)
+        # Outer tapered white shoulder tip fairing
+        add_box(f"ShoulderOuterTip_{tag}", (0.10, 0.22, 0.18), mats["white"], parent=sh, loc=(side * 0.30, -0.02, 0.02), rot_deg=(0, side * -22, 0), bevel=0.010)
+        add_box(f"ShoulderRedStripe_{tag}", (0.08, 0.04, 0.06), mats["red"], parent=sh, loc=(side * 0.22, -0.15, 0.11), bevel=0.003)
 
         # Faceted industrial bicep + titanium elbow drum
         add_loft(
             f"UpperArm_{tag}",
-            rings=[(-0.41, 0.068, 0.068, 0.0, 4.0), (-0.24, 0.078, 0.076, 0.0, 4.2), (-0.08, 0.072, 0.072, 0.0, 4.0)],
+            rings=[(-0.41, 0.072, 0.072, 0.0, 4.0), (-0.24, 0.082, 0.080, 0.0, 4.2), (-0.08, 0.076, 0.076, 0.0, 4.0)],
             mat=mats["white"],
             parent=sh,
             loc=(side * 0.06, 0.0, 0.0),
             segments=16,
             smooth=False,
         )
-        add_cylinder(f"ElbowJoint_{tag}", 0.068, 0.068, 0.148, 18, mats["grey"], parent=sh, loc=(side * 0.06, -0.44, 0.0), rot_deg=(0, 90, 0))
+        add_cylinder(f"ElbowJoint_{tag}", 0.070, 0.070, 0.155, 18, mats["grey"], parent=sh, loc=(side * 0.06, -0.44, 0.0), rot_deg=(0, 90, 0))
 
         el = create_empty(f"Elbow_{tag}_Pivot", parent=sh, loc=(side * 0.06, -0.44, 0.0))
         pivots[f"elbow_{tag.lower()}"] = el
 
-        # Armored forearm gauntlet + red tactical cuff + aero-fin
+        # Zeta Plus A1 Angled Trapezoidal Forearm + Armored Wrist Shield + Karaba Red Accent
         add_loft(
             f"Forearm_{tag}",
-            rings=[(-0.42, 0.084, 0.080, 0.0, 4.4), (-0.24, 0.094, 0.088, 0.0, 4.6), (-0.04, 0.076, 0.074, 0.0, 4.2)],
+            rings=[(-0.42, 0.088, 0.086, 0.0, 4.6), (-0.24, 0.100, 0.094, 0.0, 4.8), (-0.04, 0.078, 0.076, 0.0, 4.4)],
             mat=mats["white"],
             parent=el,
             segments=18,
             smooth=False,
         )
-        add_box(f"ForearmCuff_{tag}", (0.178, 0.105, 0.170), mats["red"], parent=el, loc=(0.0, -0.37, 0.0), bevel=0.008)
-        add_box(f"ForearmFin_{tag}", (0.075, 0.34, 0.036), mats["white"], parent=el, loc=(side * 0.105, -0.16, 0.0), bevel=0.005)
+        add_box(f"ForearmCuff_{tag}", (0.186, 0.095, 0.180), mats["red"], parent=el, loc=(0.0, -0.37, 0.0), bevel=0.008)
+        add_box(f"ForearmShield_{tag}", (0.048, 0.36, 0.115), mats["white"], parent=el, loc=(side * 0.106, -0.19, 0.0), rot_deg=(0, 0, side * 6), bevel=0.008)
+        add_box(f"ForearmShieldTrim_{tag}", (0.052, 0.10, 0.065), mats["grey"], parent=el, loc=(side * 0.108, -0.12, 0.0), bevel=0.004)
 
         # Articulated 5-finger industrial mecha hand
         hand_anchors[tag.lower()] = build_industrial_hand(tag, side, mats, el)
@@ -942,8 +1147,12 @@ def build_vf1j():
     add_box("Pelvis_CodpieceTrim", (0.11, 0.06, 0.16), mats["red"], parent=pelvis, loc=(0.0, 0.13, -0.04), bevel=0.008)
     add_box("Pelvis_VEmblem", (0.08, 0.03, 0.06), mats["yellow"], parent=pelvis, loc=(0.0, 0.155, 0.02), bevel=0.003)
     for side, tag in [(-1, "L"), (1, "R")]:
-        add_box(f"Pelvis_FrontSkirt_{tag}", (0.18, 0.05, 0.20), mats["white"], parent=pelvis, loc=(side * 0.22, 0.12, -0.03), rot_deg=(-10, 0, side * 12), bevel=0.009)
-        add_box(f"Pelvis_SideSkirt_{tag}", (0.05, 0.20, 0.18), mats["grey"], parent=pelvis, loc=(side * 0.34, 0.0, -0.02), rot_deg=(0, side * 8, 0), bevel=0.007)
+        add_box(f"Pelvis_FrontSkirt_{tag}", (0.19, 0.055, 0.22), mats["white"], parent=pelvis, loc=(side * 0.22, 0.125, -0.03), rot_deg=(-10, 0, side * 12), bevel=0.009)
+        add_box(f"Pelvis_FrontSkirtAccent_{tag}", (0.14, 0.025, 0.045), mats["red"], parent=pelvis, loc=(side * 0.22, 0.155, 0.04), rot_deg=(-10, 0, side * 12), bevel=0.004)
+        # Signature Zeta Plus A1 Side-Mounted Hip Beam Cannons!
+        add_box(f"ZetaHipCannonPod_{tag}", (0.068, 0.28, 0.16), mats["white"], parent=pelvis, loc=(side * 0.38, -0.02, -0.02), rot_deg=(0, side * 6, 0), bevel=0.008)
+        add_cylinder(f"ZetaHipCannonBarrel_{tag}", 0.020, 0.016, 0.34, 14, mats["dark"], parent=pelvis, loc=(side * 0.39, 0.18, -0.03), rot_deg=(-90, 0, 0))
+        add_box(f"ZetaHipCannonTrim_{tag}", (0.072, 0.14, 0.042), mats["red"], parent=pelvis, loc=(side * 0.38, -0.08, 0.04), bevel=0.004)
 
     for side, tag in [(-1, "L"), (1, "R")]:
         hip = create_empty(f"Hip_{tag}_Pivot", parent=pelvis, loc=(side * 0.34, 0.0, 0.0))
@@ -974,8 +1183,8 @@ def build_vf1j():
         pivots[f"ankle_{tag.lower()}"] = ankle
         pivots[f"footpad_{tag.lower()}"] = build_f14_nozzle_foot(tag, mats, ankle)
 
-    # 8. Military M61A1 Vulcan-inspired GU-11 Gunpod
-    pivots["gunpod"] = build_vulcan_gunpod(mats, root)
+    # 8. MSZ-006A1 Zeta Plus A1 Long Beam Rifle
+    pivots["gunpod"] = build_zeta_beam_rifle(mats, root)
 
     return pivots, hand_anchors
 
@@ -1038,8 +1247,10 @@ def animate_transformations(pivots, hand_anchors):
     fighter = {
         "root": ((0.0, 0.0, 1.15), (0.0, 0.0, 0.0)),
         "chest": ((0.0, 0.0, 0.0), (0.0, 0.0, 0.0)),
+        # Retract protruding Battroid chest/waist/saber armor completely inside fuselage in Fighter!
+        "chest_armor": ((0.0, 0.0, -0.12), (0.0, 0.0, 0.0), (0.01, 0.01, 0.01)),
         "nose": ((0.0, 0.36, -0.01), (0.0, 0.0, 0.0)),
-        "head": ((0.0, -0.22, -0.24), (0.0, 0.0, 0.0)),
+        "head": ((0.0, -0.22, -0.24), (0.0, 0.0, 0.0), (0.01, 0.01, 0.01)),
         "backpack": ((0.0, -0.42, 0.13), (0.0, 0.0, 0.0)),
         "wing_l": ((-0.30, -0.22, 0.02), (0.0, 0.0, 20.0)),
         "wing_r": ((0.30, -0.22, 0.02), (0.0, 0.0, -20.0)),
@@ -1080,8 +1291,10 @@ def animate_transformations(pivots, hand_anchors):
     gerwalk = {
         "root": ((0.0, 0.0, 1.56), (0.0, 0.0, 0.0)),
         "chest": ((0.0, 0.0, 0.0), (0.0, 0.0, 0.0)),
+        # Retract protruding Battroid chest/waist/saber armor completely inside fuselage in Fighter!
+        "chest_armor": ((0.0, 0.0, -0.12), (0.0, 0.0, 0.0), (0.01, 0.01, 0.01)),
         "nose": ((0.0, 0.36, -0.01), (0.0, 0.0, 0.0)),
-        "head": ((0.0, -0.22, -0.24), (0.0, 0.0, 0.0)),
+        "head": ((0.0, -0.22, -0.24), (0.0, 0.0, 0.0), (0.01, 0.01, 0.01)),
         "backpack": ((0.0, -0.42, 0.16), (0.0, 0.0, 0.0)),
         "wing_l": ((-0.30, -0.22, 0.02), (0.0, 0.0, -4.0)),
         "wing_r": ((0.30, -0.22, 0.02), (0.0, 0.0, 4.0)),
@@ -1121,8 +1334,10 @@ def animate_transformations(pivots, hand_anchors):
     battroid = {
         "root": ((0.0, 0.0, 1.68), (0.0, 0.0, 0.0)),
         "chest": ((0.0, 0.02, 0.54), (-90.0, 0.0, 0.0)),
+        # Deploy full heroic Gundam chest/waist/saber armor in Battroid!
+        "chest_armor": ((0.0, 0.0, 0.0), (0.0, 0.0, 0.0), (1.0, 1.0, 1.0)),
         "nose": ((0.0, -0.44, 0.16), (6.0, 0.0, 0.0)),
-        "head": ((0.0, -0.46, 0.04), (90.0, 0.0, 0.0)),
+        "head": ((0.0, -0.46, 0.04), (90.0, 0.0, 0.0), (1.0, 1.0, 1.0)),
         "backpack": ((0.0, -0.42, -0.22), (180.0, 0.0, 0.0)),
         "wing_l": ((-0.30, -0.22, 0.02), (0.0, 0.0, 52.0)),
         "wing_r": ((0.30, -0.22, 0.02), (0.0, 0.0, -52.0)),
@@ -1205,8 +1420,7 @@ def render_verification_views(cam):
         ("render_fighter.png", 1, (3.4, 3.4, 2.0), (0.0, 0.1, 1.15)),
         ("render_gerwalk.png", 60, (3.6, 3.2, 2.0), (0.0, 0.05, 1.05)),
         ("render_battroid.png", 120, (2.4, 5.2, 2.2), (0.0, 0.0, 1.48)),
-        ("render_zeta_legs_front.png", 120, (1.6, 2.0, 0.85), (0.0, 0.0, 0.65)),
-        ("render_zeta_legs_rear.png", 120, (1.6, -2.0, 0.85), (0.0, 0.0, 0.65)),
+        ("render_dorsal_closeup.png", 1, (1.45, 0.55, 1.75), (0.0, 0.18, 1.22)),
     ]
     for filename, frame, cam_loc, target in views:
         scene.frame_set(frame)
